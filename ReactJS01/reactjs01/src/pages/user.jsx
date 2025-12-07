@@ -8,12 +8,12 @@ const UserPage = () => {
   useEffect(() => {
     const fetchUser = async () => {
       const res = await getUserApi();
-      if (res?.message) {
-        setDataSource(res)
+      if (res && res.EC === 0 && res.data) {
+        setDataSource(res.data)
       } else {
         notification.error({
-          message: "Unauthorized",
-          description: res.message
+          message: "Error",
+          description: res?.EM || "Failed to fetch users"
         })
       }
     }

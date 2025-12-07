@@ -11,17 +11,28 @@ function App() {
   useEffect(() => {
     const fetchAccount = async () => {
       setAppLoading(true);
-      const res = await axios.get("/v1/api/user");
-      if (res && res.message) {
-        setAuth({
-          isAuthenticated: true,
-          user: {
-            email: res.email,
-            name: res.name
-          }
-        })
+      try {
+        const token = localStorage.getItem("access_token");
+        if (!token) {
+          setAppLoading(false);
+          return;
+        }
+        const res = await axios.get("/v1/api/account");
+        if (res && res.EC === 0 && res.data) {
+          setAuth({
+            isAuthenticated: true,
+            user: {
+              email: res.data.email,
+              name: res.data.name
+            }
+          })
+        }
+      } catch (error) {
+        // User not authenticated, clear token
+        localStorage.removeItem("access_token");
+      } finally {
+        setAppLoading(false);
       }
-      setAppLoading(false);
     }
 
     fetchAccount()
