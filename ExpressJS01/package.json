@@ -15,7 +15,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "nodemon ./src/server.js",
     "start": "nodemon ./src/server.js",
-    "create-admin": "node ./src/scripts/createAdmin.js"
+    "create-admin": "node ./src/scripts/createAdmin.js",
+    "seed": "node ./src/scripts/seedData.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

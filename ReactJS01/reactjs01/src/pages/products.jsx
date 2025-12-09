@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Row, Col, Card, Spin, notification, Input, Button, Space, Empty } from 'antd';
-import { ShoppingOutlined, PlusOutlined } from '@ant-design/icons';
-import { getProductsApi, getCategoriesApi } from '../util/api';
+import { 
+  Row, Col, Card, Spin, notification, Input, Button, Space, Empty, 
+  Select, Slider, InputNumber, Checkbox, Divider, Tag, Collapse
+} from 'antd';
+import { ShoppingOutlined, PlusOutlined, FilterOutlined, ClearOutlined, FireOutlined, EyeOutlined, SearchOutlined } from '@ant-design/icons';
+import { getProductsApi, getCategoriesApi, searchProductsApi } from '../util/api';
 import { useNavigate } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthContext } from '../components/context/AuthContext';
 
 const { Meta } = Card;
-const { Search } = Input;
+const { Option } = Select;
 
 const ProductsPage = () => {
   const navigate = useNavigate();
@@ -17,10 +20,19 @@ const ProductsPage = () => {
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [skip, setSkip] = useState(0);
+  const [total, setTotal] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  
+  // Filter states
+  const [priceRange, setPriceRange] = useState([0, 100000000]);
+  const [hasPromotion, setHasPromotion] = useState(false);
+  const [minViews, setMinViews] = useState(0);
+  const [inStock, setInStock] = useState(false);
+  const [sortBy, setSortBy] = useState('relevance');
+  
   const limit = 20;
-
   const isAdmin = auth?.user?.role === 'admin';
 
   // Load categories
@@ -38,14 +50,37 @@ const ProductsPage = () => {
     loadCategories();
   }, []);
 
-  // Load products
+  // Load products with filters
   const loadProducts = useCallback(async (reset = false) => {
     if (loading) return;
     
     setLoading(true);
     try {
       const currentSkip = reset ? 0 : skip;
-      const res = await getProductsApi(currentSkip, limit, selectedCategory);
+      
+      // Use search API if filters are active, otherwise use simple getProducts
+      const hasFilters = searchTerm || priceRange[0] > 0 || priceRange[1] < 100000000 || 
+                        hasPromotion || minViews > 0 || inStock || sortBy !== 'relevance';
+      
+      let res;
+      if (hasFilters) {
+        const params = {
+          searchTerm: searchTerm || '',
+          categoryId: selectedCategory,
+          minPrice: priceRange[0] > 0 ? priceRange[0] : null,
+          maxPrice: priceRange[1] < 100000000 ? priceRange[1] : null,
+          hasPromotion: hasPromotion || null,
+          minViews: minViews > 0 ? minViews : null,
+          inStock: inStock || null,
+          sortBy: sortBy,
+          skip: currentSkip,
+          limit: limit
+        };
+        Object.keys(params).forEach(key => params[key] === null && delete params[key]);
+        res = await searchProductsApi(params);
+      } else {
+        res = await getProductsApi(currentSkip, limit, selectedCategory);
+      }
       
       if (res && res.EC === 0) {
         const newProducts = res.data || [];
@@ -55,6 +90,7 @@ const ProductsPage = () => {
           setProducts(prev => [...prev, ...newProducts]);
         }
         setHasMore(res.pagination?.hasMore || false);
+        setTotal(res.pagination?.total || 0);
         setSkip(currentSkip + newProducts.length);
       } else {
         notification.error({
@@ -70,12 +106,12 @@ const ProductsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [skip, limit, selectedCategory, loading]);
+  }, [skip, limit, selectedCategory, searchTerm, priceRange, hasPromotion, minViews, inStock, sortBy, loading]);
 
   // Initial load
   useEffect(() => {
     loadProducts(true);
-  }, [selectedCategory]);
+  }, [selectedCategory, searchTerm, priceRange, hasPromotion, minViews, inStock, sortBy]);
 
   // Infinite scroll handler
   useEffect(() => {
@@ -104,15 +140,30 @@ const ProductsPage = () => {
     setHasMore(true);
   };
 
-  const filteredProducts = products.filter(product =>
-    product.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    product.description?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const handleClearFilters = () => {
+    setSearchTerm('');
+    setSelectedCategory(null);
+    setPriceRange([0, 100000000]);
+    setHasPromotion(false);
+    setMinViews(0);
+    setInStock(false);
+    setSortBy('relevance');
+    setSkip(0);
+  };
+
+  const getFinalPrice = (product) => {
+    const price = product.price || 0;
+    const promotion = product.promotion || 0;
+    if (promotion > 0 && price > 0) {
+      return price * (1 - promotion / 100);
+    }
+    return price;
+  };
 
   return (
     <div style={{ padding: '20px' }}>
       <Row gutter={[16, 16]}>
-        {/* Sidebar - Categories */}
+        {/* Sidebar - Categories & Filters */}
         <Col xs={24} sm={24} md={6} lg={6}>
           <Card title="Danh mục" style={{ marginBottom: '16px' }}>
             <Space direction="vertical" style={{ width: '100%' }}>
@@ -126,7 +177,7 @@ const ProductsPage = () => {
               {categories.map(category => (
                 <Button
                   key={category._id}
-                  type={selectedCategory === category._id ? 'primary' : 'default'}
+                  type={selectedCategory == category._id ? 'primary' : 'default'}
                   block
                   onClick={() => handleCategoryClick(category._id)}
                 >
@@ -135,12 +186,106 @@ const ProductsPage = () => {
               ))}
             </Space>
           </Card>
+
+          {/* Filters */}
+          <Card 
+            title={
+              <Space>
+                <FilterOutlined />
+                <span>Bộ lọc</span>
+              </Space>
+            }
+            extra={
+              <Button 
+                type="link" 
+                size="small"
+                onClick={handleClearFilters}
+                icon={<ClearOutlined />}
+              >
+                Xóa
+              </Button>
+            }
+          >
+            <Collapse 
+              defaultActiveKey={[]} 
+              ghost
+              items={[
+                {
+                  key: 'price',
+                  label: 'Giá',
+                  children: (
+                    <div>
+                      <Slider
+                        range
+                        min={0}
+                        max={100000000}
+                        step={1000000}
+                        value={priceRange}
+                        onChange={setPriceRange}
+                        formatter={(value) => `${(value / 1000000).toFixed(0)}M đ`}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px' }}>
+                        <InputNumber
+                          value={priceRange[0]}
+                          onChange={(val) => setPriceRange([val || 0, priceRange[1]])}
+                          formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                          parser={value => value.replace(/\$\s?|(,*)/g, '')}
+                          style={{ width: '45%' }}
+                          placeholder="Từ"
+                        />
+                        <InputNumber
+                          value={priceRange[1]}
+                          onChange={(val) => setPriceRange([priceRange[0], val || 100000000])}
+                          formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                          parser={value => value.replace(/\$\s?|(,*)/g, '')}
+                          style={{ width: '45%' }}
+                          placeholder="Đến"
+                        />
+                      </div>
+                    </div>
+                  )
+                },
+                {
+                  key: 'other',
+                  label: 'Khác',
+                  children: (
+                    <Space direction="vertical" style={{ width: '100%' }}>
+                      <Checkbox 
+                        checked={hasPromotion}
+                        onChange={(e) => setHasPromotion(e.target.checked)}
+                      >
+                        Có khuyến mãi
+                      </Checkbox>
+                      <Checkbox 
+                        checked={inStock}
+                        onChange={(e) => setInStock(e.target.checked)}
+                      >
+                        Còn hàng
+                      </Checkbox>
+                      <div>
+                        <div style={{ marginBottom: '8px' }}>Lượt xem tối thiểu:</div>
+                        <InputNumber
+                          value={minViews}
+                          onChange={setMinViews}
+                          min={0}
+                          style={{ width: '100%' }}
+                          placeholder="0"
+                        />
+                      </div>
+                    </Space>
+                  )
+                }
+              ]}
+            />
+          </Card>
+
           {isAdmin && (
             <Button
               type="primary"
               icon={<PlusOutlined />}
               block
               onClick={() => navigate('/products/create')}
+              style={{ marginTop: '16px' }}
             >
               Tạo sản phẩm
             </Button>
@@ -155,84 +300,152 @@ const ProductsPage = () => {
                 <ShoppingOutlined />
                 <span>Sản phẩm</span>
                 {selectedCategory && (
-                  <span style={{ color: '#999', fontSize: '14px' }}>
-                    ({categories.find(c => c._id === selectedCategory)?.name})
-                  </span>
+                  <Tag color="blue">
+                    {categories.find(c => c._id == selectedCategory)?.name}
+                  </Tag>
+                )}
+                {total > 0 && (
+                  <Tag>{total} sản phẩm</Tag>
                 )}
               </Space>
             }
             extra={
-              <Search
-                placeholder="Tìm kiếm sản phẩm..."
-                allowClear
-                style={{ width: 300 }}
-                onSearch={setSearchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
+              <Space>
+                <Select
+                  placeholder="Sắp xếp"
+                  style={{ width: 150 }}
+                  value={sortBy}
+                  onChange={setSortBy}
+                >
+                  <Option value="relevance">Liên quan</Option>
+                  <Option value="price_asc">Giá: Thấp → Cao</Option>
+                  <Option value="price_desc">Giá: Cao → Thấp</Option>
+                  <Option value="views_desc">Xem nhiều nhất</Option>
+                  <Option value="promotion_desc">Khuyến mãi nhiều</Option>
+                  <Option value="newest">Mới nhất</Option>
+                </Select>
+                <Space.Compact>
+                  <Input
+                    placeholder="Tìm kiếm..."
+                    allowClear
+                    style={{ width: 200 }}
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onPressEnter={() => {
+                      setSkip(0);
+                    }}
+                  />
+                  <Button 
+                    type="primary"
+                    icon={<SearchOutlined />}
+                    onClick={() => {
+                      setSkip(0);
+                    }}
+                  >
+                    Tìm
+                  </Button>
+                </Space.Compact>
+              </Space>
             }
           >
             {loading && products.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '50px' }}>
                 <Spin size="large" />
               </div>
-            ) : filteredProducts.length === 0 ? (
+            ) : products.length === 0 ? (
               <Empty description="Không có sản phẩm nào" />
             ) : (
               <>
                 <Row gutter={[16, 16]}>
-                  {filteredProducts.map(product => (
-                    <Col xs={24} sm={12} md={8} lg={6} key={product._id}>
-                      <Card
-                        hoverable
-                        cover={
-                          product.image ? (
-                            <img
-                              alt={product.name}
-                              src={product.image}
-                              style={{ height: 200, objectFit: 'cover' }}
-                            />
-                          ) : (
-                            <div style={{ height: 200, background: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <ShoppingOutlined style={{ fontSize: 48, color: '#ccc' }} />
-                            </div>
-                          )
-                        }
-                        actions={[
-                          <Button
-                            type="link"
-                            onClick={() => navigate(`/products/${product._id}`)}
-                          >
-                            Xem chi tiết
-                          </Button>,
-                          isAdmin && (
+                  {products.map((product, index) => {
+                    const finalPrice = getFinalPrice(product) || 0;
+                    return (
+                      <Col
+                        xs={24}
+                        sm={12}
+                        md={8}
+                        lg={6}
+                        key={product._id || product.id || `${product.name || 'prod'}-${index}`}
+                      >
+                        <Card
+                          hoverable
+                          cover={
+                            product.image ? (
+                              <img
+                                alt={product.name}
+                                src={product.image}
+                                style={{ height: 200, objectFit: 'cover' }}
+                              />
+                            ) : (
+                              <div style={{ height: 200, background: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <ShoppingOutlined style={{ fontSize: 48, color: '#ccc' }} />
+                              </div>
+                            )
+                          }
+                          actions={[
                             <Button
                               type="link"
-                              onClick={() => navigate(`/products/${product._id}/edit`)}
+                              onClick={() => navigate(`/products/${product._id}`)}
                             >
-                              Sửa
-                            </Button>
-                          )
-                        ].filter(Boolean)}
-                      >
-                        <Meta
-                          title={product.name}
-                          description={
-                            <div>
-                              <div style={{ marginBottom: '8px' }}>
-                                {product.description?.substring(0, 50)}...
+                              Xem chi tiết
+                            </Button>,
+                            isAdmin && (
+                              <Button
+                                type="link"
+                                onClick={() => navigate(`/products/${product._id}/edit`)}
+                              >
+                                Sửa
+                              </Button>
+                            )
+                          ].filter(Boolean)}
+                        >
+                          <Meta
+                            title={
+                              <div>
+                                {product.name}
+                                {product.promotion > 0 && (
+                                  <Tag color="red" style={{ marginLeft: '8px' }}>
+                                    -{product.promotion}%
+                                  </Tag>
+                                )}
                               </div>
-                              <div style={{ fontWeight: 'bold', color: '#f5222d', fontSize: '16px' }}>
-                                {product.price?.toLocaleString('vi-VN')} đ
+                            }
+                            description={
+                              <div>
+                                <div style={{ marginBottom: '8px', fontSize: '12px', color: '#666' }}>
+                                  {product.description?.substring(0, 60)}...
+                                </div>
+                                <div style={{ marginBottom: '8px' }}>
+                                  {product.promotion > 0 && product.price ? (
+                                    <Space direction="vertical" size={0}>
+                                      <span style={{ textDecoration: 'line-through', color: '#999', fontSize: '12px' }}>
+                                        {(product.price || 0).toLocaleString('vi-VN')} đ
+                                      </span>
+                                      <span style={{ fontWeight: 'bold', color: '#f5222d', fontSize: '16px' }}>
+                                        {(finalPrice || 0).toLocaleString('vi-VN')} đ
+                                      </span>
+                                    </Space>
+                                  ) : (
+                                    <span style={{ fontWeight: 'bold', color: '#f5222d', fontSize: '16px' }}>
+                                      {(finalPrice || 0).toLocaleString('vi-VN')} đ
+                                    </span>
+                                  )}
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#999' }}>
+                                  <span>
+                                    <EyeOutlined /> {product.views || 0}
+                                  </span>
+                                  <span>
+                                    Còn: {product.quantity || 0}
+                                  </span>
+                                </div>
                               </div>
-                              <div style={{ color: '#999', fontSize: '12px' }}>
-                                Còn lại: {product.quantity}
-                              </div>
-                            </div>
-                          }
-                        />
-                      </Card>
-                    </Col>
-                  ))}
+                            }
+                          />
+                        </Card>
+                      </Col>
+                    );
+                  })}
                 </Row>
                 {loading && products.length > 0 && (
                   <div style={{ textAlign: 'center', padding: '20px' }}>
@@ -241,7 +454,7 @@ const ProductsPage = () => {
                 )}
                 {!hasMore && products.length > 0 && (
                   <div style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
-                    Đã hiển thị tất cả sản phẩm
+                    Đã hiển thị tất cả {total} sản phẩm
                   </div>
                 )}
               </>
@@ -254,4 +467,3 @@ const ProductsPage = () => {
 };
 
 export default ProductsPage;
-

@@ -1,14 +1,18 @@
 const Product = require('../models/product');
 
-const createProductService = async (name, description, price, quantity, categoryId, image) => {
+const createProductService = async (name, description, price, quantity, categoryId, image, promotion = 0, views = 0, originalPrice = null) => {
   try {
+    const finalOriginalPrice = originalPrice || price;
     const product = await Product.create({
       name,
       description,
       price,
       quantity,
       categoryId,
-      image: image || ''
+      image: image || '',
+      promotion: promotion || 0,
+      views: views || 0,
+      originalPrice: finalOriginalPrice
     });
     return product;
   } catch (error) {
@@ -71,11 +75,27 @@ const deleteProductService = async (id) => {
   }
 };
 
+const incrementViewsService = async (id) => {
+  try {
+    const product = await Product.findOne({ _id: id });
+    if (product) {
+      const views = (product.views || 0) + 1;
+      const updated = await Product.findByIdAndUpdate(id, { views });
+      return updated;
+    }
+    return null;
+  } catch (error) {
+    console.log(error);
+    return null;
+  }
+};
+
 module.exports = {
   createProductService,
   getProductsService,
   getProductByIdService,
   updateProductService,
-  deleteProductService
+  deleteProductService,
+  incrementViewsService
 };
 

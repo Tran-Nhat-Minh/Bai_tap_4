@@ -16,6 +16,7 @@ import ProductFormPage from './pages/productForm.jsx';
 import CategoryFormPage from './pages/categoryForm.jsx';
 import ProfilePage from './pages/profile.jsx';
 import CheckoutPage from './pages/checkout.jsx';
+import SearchPage from './pages/search.jsx';
 import { AuthWrapper } from './components/context/AuthContext';
 
 const router = createBrowserRouter([
@@ -66,6 +67,10 @@ const router = createBrowserRouter([
       {
         path: "checkout",
         element: <CheckoutPage />
+      },
+      {
+        path: "search",
+        element: <SearchPage />
       }
     ],
   },

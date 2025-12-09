@@ -61,6 +61,11 @@ const deleteProductApi = (id) => {
   return axios.delete(URL_API)
 }
 
+const searchProductsApi = (params) => {
+  const URL_API = "/v1/api/products/search";
+  return axios.get(URL_API, { params })
+}
+
 // Category APIs
 const getCategoriesApi = () => {
   const URL_API = "/v1/api/categories";
@@ -94,6 +99,6 @@ const deleteCategoryApi = (id) => {
 
 export {
   createUserApi, loginApi, getUserApi, getAccountApi, updateUserProfileApi,
-  getProductsApi, getProductByIdApi, createProductApi, updateProductApi, deleteProductApi,
+  getProductsApi, getProductByIdApi, createProductApi, updateProductApi, deleteProductApi, searchProductsApi,
   getCategoriesApi, getCategoryByIdApi, getCategoryProductsApi, createCategoryApi, updateCategoryApi, deleteCategoryApi
 }

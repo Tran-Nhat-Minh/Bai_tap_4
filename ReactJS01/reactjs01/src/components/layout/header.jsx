@@ -1,5 +1,5 @@
 import React, { useContext, useState } from 'react';
-import { UsergroupAddOutlined, HomeOutlined, SettingOutlined, ShoppingOutlined, UserOutlined, ShoppingCartOutlined } from '@ant-design/icons';
+import { UsergroupAddOutlined, HomeOutlined, SettingOutlined, ShoppingOutlined, UserOutlined, ShoppingCartOutlined, SearchOutlined } from '@ant-design/icons';
 import { Menu, Badge } from 'antd';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
@@ -20,6 +20,11 @@ const Header = () => {
       label: <Link to={'/products'}>Sản phẩm</Link>,
       key: '/products',
       icon: <ShoppingOutlined />,
+    },
+    {
+      label: <Link to={'/search'}>Tìm kiếm</Link>,
+      key: '/search',
+      icon: <SearchOutlined />,
     },
     ...(auth.isAuthenticated ? [
       {

@@ -9,6 +9,9 @@ const productSchema = new mongoose.Schema({
   quantity: Number,
   categoryId: mongoose.Schema.Types.ObjectId,
   image: String,
+  views: { type: Number, default: 0 },
+  promotion: { type: Number, default: 0 }, // Discount percentage (0-100)
+  originalPrice: Number, // Original price before promotion
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });
@@ -25,7 +28,9 @@ const MemoryProduct = {
   async find(query = {}) {
     let results = [...memoryStore];
     if (query.categoryId) {
-      results = results.filter(p => p.categoryId === query.categoryId);
+      // Convert both to string for comparison to handle type mismatches
+      const categoryIdStr = String(query.categoryId);
+      results = results.filter(p => String(p.categoryId) === categoryIdStr);
     }
     return results;
   },
@@ -33,6 +38,9 @@ const MemoryProduct = {
     const newDoc = { 
       ...doc, 
       _id: memoryStore.length + 1,
+      views: doc.views !== undefined ? doc.views : 0,
+      promotion: doc.promotion !== undefined ? doc.promotion : 0,
+      originalPrice: doc.originalPrice !== undefined ? doc.originalPrice : (doc.price || 0),
       createdAt: new Date(),
       updatedAt: new Date()
     };
@@ -57,7 +65,8 @@ const MemoryProduct = {
   },
   async countDocuments(query = {}) {
     if (query.categoryId) {
-      return memoryStore.filter(p => p.categoryId === query.categoryId).length;
+      const categoryIdStr = String(query.categoryId);
+      return memoryStore.filter(p => String(p.categoryId) === categoryIdStr).length;
     }
     return memoryStore.length;
   }

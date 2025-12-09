@@ -168,6 +168,35 @@ const ProductFormPage = () => {
               <Input placeholder="https://example.com/image.jpg" />
             </Form.Item>
 
+            <Form.Item
+              label="Khuyến mãi (%)"
+              name="promotion"
+              rules={[
+                { type: 'number', min: 0, max: 100, message: 'Khuyến mãi phải từ 0 đến 100%!' }
+              ]}
+            >
+              <InputNumber
+                style={{ width: '100%' }}
+                placeholder="Nhập % khuyến mãi (0-100)"
+                min={0}
+                max={100}
+              />
+            </Form.Item>
+
+            <Form.Item
+              label="Lượt xem (ban đầu)"
+              name="views"
+              rules={[
+                { type: 'number', min: 0, message: 'Lượt xem phải >= 0!' }
+              ]}
+            >
+              <InputNumber
+                style={{ width: '100%' }}
+                placeholder="Nhập số lượt xem ban đầu"
+                min={0}
+              />
+            </Form.Item>
+
             <Form.Item>
               <Button type="primary" htmlType="submit" loading={loading} block>
                 {isEdit ? 'Cập nhật' : 'Tạo mới'}

@@ -1,6 +1,6 @@
 const express = require('express');
 const { createUser, createAdmin, handleLogin, getUser, getAccount, updateUserProfile } = require('../controllers/userController');
-const { createProduct, getProducts, getProductById, updateProduct, deleteProduct } = require('../controllers/productController');
+const { createProduct, getProducts, getProductById, updateProduct, deleteProduct, searchProducts } = require('../controllers/productController');
 const { createCategory, getCategories, getCategoryById, getCategoryProducts, updateCategory, deleteCategory } = require('../controllers/categoryController');
 const auth = require('../middleware/auth');
 const { isAdmin, isUser, isAdminOrUser } = require('../middleware/role');
@@ -17,6 +17,10 @@ routerAPI.get("/", (req, res) => {
     return res.status(200).json("hello world api")
 })
 
+// Seed data endpoint (for development)
+const { seedData } = require('../controllers/seedController');
+routerAPI.post("/seed", seedData);
+
 // Auth routes with rate limiting and validation
 routerAPI.post("/register", authLimiter, registerValidation, validateAuth, createUser);
 routerAPI.post("/login", authLimiter, loginValidation, validateAuth, handleLogin);
@@ -25,6 +29,7 @@ routerAPI.post("/create-admin", createAdmin);
 
 // Public product routes with rate limiting
 routerAPI.get("/products", publicLimiter, getProducts);
+routerAPI.get("/products/search", publicLimiter, searchProducts);
 routerAPI.get("/products/:id", publicLimiter, getProductById);
 
 // Public category routes with rate limiting

@@ -3,14 +3,16 @@ const {
   getProductsService,
   getProductByIdService,
   updateProductService,
-  deleteProductService
+  deleteProductService,
+  incrementViewsService
 } = require('../services/productService');
+const { searchProductsService, incrementProductViews } = require('../services/searchService');
 
 const createProduct = async (req, res) => {
   try {
-    const { name, description, price, quantity, categoryId, image } = req.body;
+    const { name, description, price, quantity, categoryId, image, promotion, views } = req.body;
 
-    const product = await createProductService(name, description, price, quantity, categoryId, image);
+    const product = await createProductService(name, description, price, quantity, categoryId, image, promotion, views);
 
     if (!product) {
       return res.status(400).json({
@@ -71,6 +73,7 @@ const getProducts = async (req, res) => {
 const getProductById = async (req, res) => {
   try {
     const { id } = req.params;
+    const incrementViews = req.query.incrementViews === 'true';
 
     const product = await getProductByIdService(id);
 
@@ -81,6 +84,12 @@ const getProductById = async (req, res) => {
       });
     }
 
+    // Increment views if requested
+    if (incrementViews) {
+      await incrementViewsService(id);
+      product.views = (product.views || 0) + 1;
+    }
+
     return res.status(200).json({
       EC: 0,
       EM: "Lấy thông tin sản phẩm thành công",
@@ -88,6 +97,60 @@ const getProductById = async (req, res) => {
     });
   } catch (error) {
     console.log(">>> Error in getProductById:", error);
+    return res.status(500).json({
+      EC: -1,
+      EM: "Lỗi server"
+    });
+  }
+};
+
+const searchProducts = async (req, res) => {
+  try {
+    const searchParams = {
+      searchTerm: req.query.q || req.query.searchTerm || '',
+      categoryId: req.query.categoryId || null,
+      minPrice: req.query.minPrice || null,
+      maxPrice: req.query.maxPrice || null,
+      hasPromotion: req.query.hasPromotion || null,
+      minViews: req.query.minViews || null,
+      inStock: req.query.inStock || null,
+      sortBy: req.query.sortBy || 'relevance',
+      skip: parseInt(req.query.skip) || 0,
+      limit: parseInt(req.query.limit) || 20
+    };
+
+    const result = await searchProductsService(searchParams);
+
+    if (!result) {
+      return res.status(400).json({
+        EC: 1,
+        EM: "Không thể tìm kiếm sản phẩm"
+      });
+    }
+
+    return res.status(200).json({
+      EC: 0,
+      EM: "Tìm kiếm sản phẩm thành công",
+      data: result.products,
+      pagination: {
+        total: result.total,
+        skip: result.skip,
+        limit: result.limit,
+        hasMore: result.hasMore
+      },
+      filters: {
+        searchTerm: searchParams.searchTerm,
+        categoryId: searchParams.categoryId,
+        minPrice: searchParams.minPrice,
+        maxPrice: searchParams.maxPrice,
+        hasPromotion: searchParams.hasPromotion,
+        minViews: searchParams.minViews,
+        inStock: searchParams.inStock,
+        sortBy: searchParams.sortBy
+      }
+    });
+  } catch (error) {
+    console.log(">>> Error in searchProducts:", error);
     return res.status(500).json({
       EC: -1,
       EM: "Lỗi server"
@@ -155,6 +218,7 @@ module.exports = {
   getProducts,
   getProductById,
   updateProduct,
-  deleteProduct
+  deleteProduct,
+  searchProducts
 };
 
