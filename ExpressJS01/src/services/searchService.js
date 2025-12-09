@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Product = require('../models/product');
 
 // Fuzzy search using Levenshtein distance (simplified)
@@ -81,7 +82,7 @@ const fuzzySearch = (products, searchTerm, threshold = 0.3) => {
     const finalScore = (nameScore * 0.7) + (descScore * 0.3);
     
     return {
-      ...product,
+      ...product.toObject ? product.toObject() : product,
       _searchScore: finalScore
     };
   })
@@ -89,17 +90,11 @@ const fuzzySearch = (products, searchTerm, threshold = 0.3) => {
   .sort((a, b) => b._searchScore - a._searchScore);
 };
 
-// Apply filters
-const applyFilters = (products, filters) => {
+// Apply price range filters only (other filters handled in MongoDB query)
+const applyPriceFilters = (products, filters) => {
   let filtered = [...products];
 
-  // Filter by category
-  if (filters.categoryId) {
-    const catId = String(filters.categoryId);
-    filtered = filtered.filter(p => String(p.categoryId) === catId);
-  }
-
-  // Filter by price range
+  // Filter by price range (needs to be done in memory because promotion affects final price)
   if (filters.minPrice !== undefined && filters.minPrice !== null) {
     const minPrice = parseFloat(filters.minPrice);
     filtered = filtered.filter(p => {
@@ -118,26 +113,6 @@ const applyFilters = (products, filters) => {
         : p.price;
       return finalPrice <= maxPrice;
     });
-  }
-
-  // Filter by promotion (has promotion)
-  if (filters.hasPromotion !== undefined && filters.hasPromotion !== null) {
-    if (filters.hasPromotion === true || filters.hasPromotion === 'true') {
-      filtered = filtered.filter(p => p.promotion > 0);
-    }
-  }
-
-  // Filter by minimum views
-  if (filters.minViews !== undefined && filters.minViews !== null) {
-    const minViews = parseInt(filters.minViews);
-    filtered = filtered.filter(p => (p.views || 0) >= minViews);
-  }
-
-  // Filter by in stock
-  if (filters.inStock !== undefined && filters.inStock !== null) {
-    if (filters.inStock === true || filters.inStock === 'true') {
-      filtered = filtered.filter(p => (p.quantity || 0) > 0);
-    }
   }
 
   return filtered;
@@ -200,32 +175,55 @@ const searchProductsService = async (searchParams) => {
       limit = 20
     } = searchParams;
 
-    // Get all products as plain objects and only needed fields
-    let products = await Product.find(
-      {},
-      'name description price quantity image promotion views categoryId createdAt updatedAt'
-    ).lean();
+    // Build MongoDB query for filters that can be done at database level
+    let query = {};
+    
+    // Filter by categoryId - Convert to ObjectId if valid
+    if (categoryId) {
+      if (mongoose.Types.ObjectId.isValid(categoryId)) {
+        query.categoryId = new mongoose.Types.ObjectId(categoryId);
+      } else {
+        query.categoryId = categoryId; // Fallback if it's a string
+      }
+    }
+    
+    // Filter by promotion
+    if (hasPromotion === true || hasPromotion === 'true') {
+      query.promotion = { $gt: 0 };
+    }
+    
+    // Filter by minimum views
+    if (minViews !== null && minViews !== undefined) {
+      query.views = { $gte: parseInt(minViews) };
+    }
+    
+    // Filter by in stock
+    if (inStock === true || inStock === 'true') {
+      query.quantity = { $gt: 0 };
+    }
+
+    // Get products from database with basic filters applied
+    let products = await Product.find(query);
 
     // Apply fuzzy search if search term provided
     if (searchTerm && searchTerm.trim() !== '') {
       products = fuzzySearch(products, searchTerm);
     }
 
-    // Apply filters
-    products = applyFilters(products, {
-      categoryId,
+    // Apply price range filters (must be done in memory because promotion affects final price)
+    products = applyPriceFilters(products, {
       minPrice,
-      maxPrice,
-      hasPromotion,
-      minViews,
-      inStock
+      maxPrice
     });
 
     // Sort products
     products = sortProducts(products, sortBy);
 
-    // Remove search score before returning
-    products = products.map(({ _searchScore, ...product }) => product);
+    // Remove search score before pagination
+    products = products.map(product => {
+      const { _searchScore, ...rest } = product;
+      return rest;
+    });
 
     // Pagination
     const total = products.length;
@@ -266,7 +264,6 @@ module.exports = {
   searchProductsService,
   incrementProductViews,
   fuzzySearch,
-  applyFilters,
+  applyPriceFilters,
   sortProducts
 };
-

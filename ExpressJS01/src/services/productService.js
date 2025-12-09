@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Product = require('../models/product');
 
 const createProductService = async (name, description, price, quantity, categoryId, image, promotion = 0, views = 0, originalPrice = null) => {
@@ -23,7 +24,14 @@ const createProductService = async (name, description, price, quantity, category
 
 const getProductsService = async (skip = 0, limit = 20, categoryId = null) => {
   try {
-    const query = categoryId ? { categoryId } : {};
+    let query = {};
+
+    if (categoryId) {
+      // Normalize to ObjectId when possible to match the stored type
+      query = mongoose.Types.ObjectId.isValid(categoryId)
+        ? { categoryId: new mongoose.Types.ObjectId(categoryId) }
+        : { categoryId: String(categoryId) };
+    }
     const products = await Product.find(query);
     
     // Manual pagination for memory store

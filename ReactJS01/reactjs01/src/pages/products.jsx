@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Row, Col, Card, Spin, notification, Input, Button, Space, Empty, 
   Select, Slider, InputNumber, Checkbox, Divider, Tag, Collapse
@@ -15,10 +15,11 @@ const { Option } = Select;
 const ProductsPage = () => {
   const navigate = useNavigate();
   const { auth } = useContext(AuthContext);
+  const [allProducts, setAllProducts] = useState([]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
   const [skip, setSkip] = useState(0);
   const [total, setTotal] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -32,7 +33,7 @@ const ProductsPage = () => {
   const [inStock, setInStock] = useState(false);
   const [sortBy, setSortBy] = useState('relevance');
   
-  const limit = 20;
+  const limit = 10000; // fetch all once, filter on front-end
   const isAdmin = auth?.user?.role === 'admin';
 
   // Load categories
@@ -50,48 +51,21 @@ const ProductsPage = () => {
     loadCategories();
   }, []);
 
-  // Load products with filters
-  const loadProducts = useCallback(async (reset = false) => {
-    if (loading) return;
-    
+  // Load all products once
+  const loadedOnceRef = useRef(false);
+
+  const loadAllProducts = useCallback(async () => {
+    if (loadedOnceRef.current || loading) return;
+    loadedOnceRef.current = true;
     setLoading(true);
     try {
-      const currentSkip = reset ? 0 : skip;
-      
-      // Use search API if filters are active, otherwise use simple getProducts
-      const hasFilters = searchTerm || priceRange[0] > 0 || priceRange[1] < 100000000 || 
-                        hasPromotion || minViews > 0 || inStock || sortBy !== 'relevance';
-      
-      let res;
-      if (hasFilters) {
-        const params = {
-          searchTerm: searchTerm || '',
-          categoryId: selectedCategory,
-          minPrice: priceRange[0] > 0 ? priceRange[0] : null,
-          maxPrice: priceRange[1] < 100000000 ? priceRange[1] : null,
-          hasPromotion: hasPromotion || null,
-          minViews: minViews > 0 ? minViews : null,
-          inStock: inStock || null,
-          sortBy: sortBy,
-          skip: currentSkip,
-          limit: limit
-        };
-        Object.keys(params).forEach(key => params[key] === null && delete params[key]);
-        res = await searchProductsApi(params);
-      } else {
-        res = await getProductsApi(currentSkip, limit, selectedCategory);
-      }
-      
+      const res = await getProductsApi(0, limit, null);
       if (res && res.EC === 0) {
-        const newProducts = res.data || [];
-        if (reset) {
-          setProducts(newProducts);
-        } else {
-          setProducts(prev => [...prev, ...newProducts]);
-        }
-        setHasMore(res.pagination?.hasMore || false);
-        setTotal(res.pagination?.total || 0);
-        setSkip(currentSkip + newProducts.length);
+        const list = res.data || [];
+        setAllProducts(list);
+        setTotal(list.length);
+        setHasMore(false);
+        setSkip(list.length);
       } else {
         notification.error({
           message: 'Lỗi',
@@ -106,38 +80,104 @@ const ProductsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [skip, limit, selectedCategory, searchTerm, priceRange, hasPromotion, minViews, inStock, sortBy, loading]);
+  }, [limit, loading]);
 
-  // Initial load
   useEffect(() => {
-    loadProducts(true);
-  }, [selectedCategory, searchTerm, priceRange, hasPromotion, minViews, inStock, sortBy]);
+    loadAllProducts();
+  }, [loadAllProducts]);
 
-  // Infinite scroll handler
+  // Apply filters on front-end
+  const applyFilters = useCallback(() => {
+    let filtered = [...allProducts];
+
+    if (selectedCategory) {
+      filtered = filtered.filter(p => p.categoryId == selectedCategory);
+    }
+
+    if (searchTerm && searchTerm.trim() !== '') {
+      const term = searchTerm.toLowerCase().trim();
+      filtered = filtered.filter(p => 
+        (p.name || '').toLowerCase().includes(term) ||
+        (p.description || '').toLowerCase().includes(term)
+      );
+    }
+
+    // price range with promotion
+    filtered = filtered.filter(p => {
+      const promo = p.promotion || 0;
+      const price = p.price || 0;
+      const finalPrice = promo > 0 ? price * (1 - promo / 100) : price;
+      return finalPrice >= priceRange[0] && finalPrice <= priceRange[1];
+    });
+
+    if (hasPromotion) {
+      filtered = filtered.filter(p => (p.promotion || 0) > 0);
+    }
+
+    if (minViews > 0) {
+      filtered = filtered.filter(p => (p.views || 0) >= minViews);
+    }
+
+    if (inStock) {
+      filtered = filtered.filter(p => (p.quantity || 0) > 0);
+    }
+
+    // sort
+    const sorted = [...filtered];
+    switch (sortBy) {
+      case 'price_asc':
+        sorted.sort((a, b) => {
+          const pa = (a.promotion > 0 ? a.price * (1 - a.promotion / 100) : a.price) || 0;
+          const pb = (b.promotion > 0 ? b.price * (1 - b.promotion / 100) : b.price) || 0;
+          return pa - pb;
+        });
+        break;
+      case 'price_desc':
+        sorted.sort((a, b) => {
+          const pa = (a.promotion > 0 ? a.price * (1 - a.promotion / 100) : a.price) || 0;
+          const pb = (b.promotion > 0 ? b.price * (1 - b.promotion / 100) : b.price) || 0;
+          return pb - pa;
+        });
+        break;
+      case 'views_desc':
+        sorted.sort((a, b) => (b.views || 0) - (a.views || 0));
+        break;
+      case 'promotion_desc':
+        sorted.sort((a, b) => (b.promotion || 0) - (a.promotion || 0));
+        break;
+      case 'newest':
+        sorted.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        break;
+      case 'oldest':
+        sorted.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+        break;
+      case 'relevance':
+      default:
+        // keep as-is
+        break;
+    }
+
+    setProducts(sorted);
+    setTotal(sorted.length);
+    setHasMore(false);
+    setSkip(sorted.length);
+  }, [allProducts, selectedCategory, searchTerm, priceRange, hasPromotion, minViews, inStock, sortBy]);
+
+  // Re-apply filters when dependencies change
   useEffect(() => {
-    const handleScroll = () => {
-      if (window.innerHeight + document.documentElement.scrollTop !== document.documentElement.offsetHeight) {
-        return;
-      }
-      if (hasMore && !loading) {
-        loadProducts(false);
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [hasMore, loading, loadProducts]);
+    applyFilters();
+  }, [applyFilters]);
 
   const handleCategoryClick = (categoryId) => {
     setSelectedCategory(categoryId);
     setSkip(0);
-    setHasMore(true);
+    setHasMore(false);
   };
 
   const handleAllCategories = () => {
     setSelectedCategory(null);
     setSkip(0);
-    setHasMore(true);
+    setHasMore(false);
   };
 
   const handleClearFilters = () => {
