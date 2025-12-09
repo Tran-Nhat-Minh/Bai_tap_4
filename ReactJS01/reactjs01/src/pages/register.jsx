@@ -12,16 +12,16 @@ const RegisterPage = () => {
 
     const res = await createUserApi(name, email, password);
 
-    if (res) {
+    if (res && res.EC === 0) {
       notification.success({
         message: "CREATE USER",
-        description: "Success"
+        description: res.EM || "Đăng ký thành công"
       });
       navigate("/login");
     } else {
       notification.error({
         message: "CREATE USER",
-        description: "Error"
+        description: res?.EM || "Đăng ký thất bại"
       })
     }
   }
@@ -43,16 +43,37 @@ const RegisterPage = () => {
             layout="vertical"
           >
             <Form.Item
+              label="Tên"
+              name="name"
+              rules={[
+                {
+                  required: true,
+                  message: 'Vui lòng nhập tên!',
+                },
+                {
+                  min: 2,
+                  message: 'Tên phải có ít nhất 2 ký tự!',
+                },
+              ]}
+            >
+              <Input placeholder="Nhập tên của bạn" />
+            </Form.Item>
+
+            <Form.Item
               label="Email"
               name="email"
               rules={[
                 {
                   required: true,
-                  message: 'Please input your email!',
+                  message: 'Vui lòng nhập email!',
+                },
+                {
+                  type: 'email',
+                  message: 'Email không hợp lệ!',
                 },
               ]}
             >
-              <Input />
+              <Input placeholder="Nhập email của bạn" />
             </Form.Item>
 
             <Form.Item
@@ -61,29 +82,24 @@ const RegisterPage = () => {
               rules={[
                 {
                   required: true,
-                  message: 'Please input your password!',
+                  message: 'Vui lòng nhập password!',
                 },
-              ]}
-            >
-              <Input.Password />
-            </Form.Item>
-
-            <Form.Item
-              label="Name"
-              name="name"
-              rules={[
                 {
-                  required: true,
-                  message: 'Please input your name!',
+                  min: 8,
+                  message: 'Password phải có ít nhất 8 ký tự!',
+                },
+                {
+                  pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
+                  message: 'Password phải có ít nhất 1 chữ hoa, 1 chữ thường và 1 số!',
                 },
               ]}
             >
-              <Input />
+              <Input.Password placeholder="Nhập password của bạn" />
             </Form.Item>
 
             <Form.Item>
-              <Button type="primary" htmlType="submit">
-                Submit
+              <Button type="primary" htmlType="submit" block>
+                Đăng ký
               </Button>
             </Form.Item>
           </Form>

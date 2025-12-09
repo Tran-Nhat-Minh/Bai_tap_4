@@ -23,12 +23,17 @@ function App() {
             isAuthenticated: true,
             user: {
               email: res.data.email,
-              name: res.data.name
+              name: res.data.name,
+              role: res.data.role
             }
           })
+        } else {
+          // Invalid response, clear token
+          localStorage.removeItem("access_token");
         }
       } catch (error) {
         // User not authenticated, clear token
+        console.log("Auth check failed:", error);
         localStorage.removeItem("access_token");
       } finally {
         setAppLoading(false);
@@ -36,7 +41,7 @@ function App() {
     }
 
     fetchAccount()
-  }, [])
+  }, [setAuth, setAppLoading])
 
   return (
     <>

@@ -4,7 +4,7 @@ const bcrypt = require('bcrypt');
 const jwt = require("jsonwebtoken");
 const saltRounds = 10;
 
-const createUserService = async (name, email, password) => {
+const createUserService = async (name, email, password, role = "user") => {
   try {
     //check user exist
     const user = await User.findOne({ email });
@@ -20,7 +20,7 @@ const createUserService = async (name, email, password) => {
       name: name,
       email: email,
       password: hashPassword,
-      role: "user"
+      role: role
     })
     return result;
 
@@ -46,14 +46,19 @@ const loginService = async (email, password) => {
         //create an access token
         const payload = {
           email: user.email,
-          name: user.name
+          name: user.name,
+          role: user.role || 'user',
+          _id: user._id
         }
 
+        const jwtSecret = process.env.JWT_SECRET || 'default-secret-key-change-in-production';
+        const jwtExpire = process.env.JWT_EXPIRE || '7d';
+        
         const access_token = jwt.sign(
           payload,
-          process.env.JWT_SECRET,
+          jwtSecret,
           {
-            expiresIn: process.env.JWT_EXPIRE
+            expiresIn: jwtExpire
           }
         )
         return {
@@ -89,6 +94,26 @@ const getUserService = async () => {
   }
 }
 
+const updateUserService = async (userId, updateData) => {
+  try {
+    // Prepare update data
+    const updateFields = {};
+    if (updateData.name) updateFields.name = updateData.name;
+    if (updateData.email) updateFields.email = updateData.email;
+    if (updateData.password) {
+      const hashPassword = await bcrypt.hash(updateData.password, saltRounds);
+      updateFields.password = hashPassword;
+    }
+    
+    // Use findByIdAndUpdate
+    const user = await User.findByIdAndUpdate(userId, updateFields);
+    return user;
+  } catch (error) {
+    console.log(error);
+    return null;
+  }
+};
+
 module.exports = {
-  createUserService, loginService, getUserService
+  createUserService, loginService, getUserService, updateUserService
 }

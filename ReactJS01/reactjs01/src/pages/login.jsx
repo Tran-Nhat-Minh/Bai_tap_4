@@ -58,11 +58,15 @@ const LoginPage = () => {
               rules={[
                 {
                   required: true,
-                  message: 'Please input your email!',
+                  message: 'Vui lòng nhập email!',
+                },
+                {
+                  type: 'email',
+                  message: 'Email không hợp lệ!',
                 },
               ]}
             >
-              <Input />
+              <Input placeholder="Nhập email của bạn" />
             </Form.Item>
 
             <Form.Item
@@ -71,16 +75,20 @@ const LoginPage = () => {
               rules={[
                 {
                   required: true,
-                  message: 'Please input your password!',
+                  message: 'Vui lòng nhập password!',
+                },
+                {
+                  min: 1,
+                  message: 'Password không được để trống!',
                 },
               ]}
             >
-              <Input.Password />
+              <Input.Password placeholder="Nhập password của bạn" />
             </Form.Item>
 
             <Form.Item>
-              <Button type="primary" htmlType="submit">
-                Login
+              <Button type="primary" htmlType="submit" block>
+                Đăng nhập
               </Button>
             </Form.Item>
           </Form>
